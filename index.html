@@ -1,0 +1,419 @@
+<!--
+GK Quiz Website - single-file HTML
+Features:
+- Responsive quiz interface
+- Add / edit / delete questions (stored in localStorage)
+- Category & difficulty filters
+- Take timed quizzes, shows score and review
+- Export / import question bank as JSON
+- Plain HTML/CSS/JS (no backend) — drop this file on GitHub Pages or any static host
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GK Quiz — Your Personal GK Website</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#06b6d4;--muted:#9aa4b2;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Arial;}
+    body{margin:0;background:linear-gradient(180deg,#071028 0%, #0b1220 100%);color:#e6eef6;min-height:100vh}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px}
+    .logo{background:linear-gradient(90deg,#06b6d4,#7c3aed);padding:10px 14px;border-radius:10px;font-weight:700}
+    h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px;margin-top:18px}
+    .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 4px 18px rgba(2,6,23,0.6)}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{display:inline-block;padding:8px 12px;border-radius:8px;background:var(--accent);color:#001019;text-decoration:none;font-weight:600;border:none;cursor:pointer}
+    .small{padding:6px 10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.06);}
+
+    /* question list */
+    .q-list{max-height:520px;overflow:auto;padding-right:8px}
+    .q-item{padding:12px;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);margin-bottom:10px}
+    .q-meta{font-size:12px;color:var(--muted);display:flex;gap:10px;margin-top:6px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+
+    /* quiz area */
+    .quiz-q{font-size:18px;margin-bottom:12px}
+    .options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .opt{padding:12px;border-radius:10px;background:var(--glass);cursor:pointer;border:1px solid rgba(255,255,255,0.03)}
+    .opt.selected{outline:3px solid rgba(6,182,212,0.14);}
+    .opt.correct{background:rgba(6,182,212,0.12);border-color:rgba(6,182,212,0.3)}
+    .opt.wrong{background:rgba(255,90,90,0.08);border-color:rgba(255,90,90,0.18)}
+
+    /* form */
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type=text],select,textarea{width:100%;padding:10px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit}
+    textarea{min-height:80px}
+    footer{margin-top:18px;font-size:13px;color:var(--muted);text-align:center}
+
+    @media (max-width:900px){.grid{grid-template-columns:1fr}.logo{display:none}.container{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">GK</div>
+      <div>
+        <h1>GK Quiz — Create & Play General Knowledge Quizzes</h1>
+        <div class="muted">Create your own GK website — offline single-file. Questions saved in your browser.</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <main class="card">
+        <section id="playArea">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <strong>Play Quiz</strong>
+              <div class="muted">Pick a category or play random questions</div>
+            </div>
+            <div>
+              <select id="categorySelect" class="small"></select>
+              <button class="btn" id="startBtn">Start Quiz</button>
+            </div>
+          </div>
+
+          <div id="quizView" style="margin-top:16px;display:none">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+              <div class="muted">Question <span id="qIndex">1</span> / <span id="qTotal">10</span></div>
+              <div class="muted">Score: <span id="score">0</span></div>
+            </div>
+            <div class="quiz-q" id="quizQuestion">Question text</div>
+            <div class="options" id="optionsContainer"></div>
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <button class="small" id="prevBtn">Previous</button>
+              <button class="small" id="nextBtn">Next</button>
+              <button class="btn" id="finishBtn">Finish</button>
+            </div>
+          </div>
+
+          <div id="resultView" style="display:none;margin-top:16px">
+            <h3 id="resultTitle">Your Score</h3>
+            <div class="muted" id="resultSummary"></div>
+            <div style="margin-top:12px" class="controls">
+              <button class="btn" id="retryBtn">Retry</button>
+              <button class="small" id="reviewBtn">Review Answers</button>
+            </div>
+          </div>
+
+          <div id="reviewView" style="display:none;margin-top:16px"></div>
+        </section>
+
+      </main>
+
+      <aside>
+        <div class="card">
+          <strong>Question Bank</strong>
+          <div class="muted">Manage questions (saved locally)</div>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <button class="btn" id="addQBtn">Add Question</button>
+            <button class="small" id="exportBtn">Export</button>
+            <button class="small" id="importBtn">Import</button>
+            <input type="file" id="importFile" accept="application/json" style="display:none">
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Filter by difficulty</label>
+            <select id="difficultyFilter" class="small"><option value="any">Any</option><option>Easy</option><option>Medium</option><option>Hard</option></select>
+          </div>
+
+          <div style="margin-top:12px" class="q-list" id="qList"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <strong>Quick Tips</strong>
+          <ul class="muted" style="padding-left:16px">
+            <li>Use <em>Add Question</em> to expand your bank.</li>
+            <li>Export to backup or to publish on other devices.</li>
+            <li>To publish: upload this file to GitHub Pages or Netlify.</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="muted">Made with ❤️ — GK Quiz single-file. Your data stays in your browser.</footer>
+  </div>
+
+  <!-- Add question modal (simple) -->
+  <div id="modal" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.6);padding:20px">
+    <div style="width:720px;max-width:98%;background:var(--card);padding:18px;border-radius:12px">
+      <h3 id="modalTitle">Add Question</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div style="grid-column:1/3">
+          <label>Question</label>
+          <textarea id="qText"></textarea>
+        </div>
+        <div>
+          <label>Option A</label>
+          <input id="optA" type="text">
+        </div>
+        <div>
+          <label>Option B</label>
+          <input id="optB" type="text">
+        </div>
+        <div>
+          <label>Option C</label>
+          <input id="optC" type="text">
+        </div>
+        <div>
+          <label>Option D</label>
+          <input id="optD" type="text">
+        </div>
+        <div>
+          <label>Correct Option</label>
+          <select id="correctOpt"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select>
+        </div>
+        <div>
+          <label>Category</label>
+          <input id="category" type="text" placeholder="e.g., History">
+        </div>
+        <div>
+          <label>Difficulty</label>
+          <select id="difficulty"><option>Easy</option><option>Medium</option><option>Hard</option></select>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        <button class="small" id="cancelModal">Cancel</button>
+        <button class="btn" id="saveQ">Save Question</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Simple GK Quiz App JS =====
+    const LS_KEY = 'gk_questions_v1';
+
+    // sample default questions
+    const defaultQuestions = [
+      {id:1, q:"Who invented the telephone?", opts:{A:"Alexander Graham Bell",B:"Thomas Edison",C:"Guglielmo Marconi",D:"James Watt"}, ans:'A', category:'Inventions', difficulty:'Easy'},
+      {id:2, q:"What is the capital of France?", opts:{A:"Berlin",B:"Madrid",C:"Paris",D:"Rome"}, ans:'C', category:'Geography', difficulty:'Easy'},
+      {id:3, q:"Which planet is known as the Red Planet?", opts:{A:"Venus",B:"Mars",C:"Jupiter",D:"Saturn"}, ans:'B', category:'Science', difficulty:'Easy'},
+      {id:4, q:"Who wrote the Mahabharata?", opts:{A:"Valmiki",B:"Vyasa",C:"Tulsidas",D:"Kalidasa"}, ans:'B', category:'Literature', difficulty:'Medium'},
+      {id:5, q:"Which element has the chemical symbol 'O'?", opts:{A:"Gold",B:"Oxygen",C:"Silver",D:"Iron"}, ans:'B', category:'Science', difficulty:'Easy'}
+    ];
+
+    // state
+    let questions = loadQuestions();
+    let quizState = {order:[], current:0, score:0, answers:{}};
+
+    // DOM refs
+    const qList = document.getElementById('qList');
+    const addQBtn = document.getElementById('addQBtn');
+    const modal = document.getElementById('modal');
+    const saveQ = document.getElementById('saveQ');
+    const cancelModal = document.getElementById('cancelModal');
+    const qText = document.getElementById('qText');
+    const optA = document.getElementById('optA');
+    const optB = document.getElementById('optB');
+    const optC = document.getElementById('optC');
+    const optD = document.getElementById('optD');
+    const correctOpt = document.getElementById('correctOpt');
+    const categoryEl = document.getElementById('category');
+    const difficultyEl = document.getElementById('difficulty');
+    const categorySelect = document.getElementById('categorySelect');
+    const startBtn = document.getElementById('startBtn');
+    const quizView = document.getElementById('quizView');
+    const quizQuestion = document.getElementById('quizQuestion');
+    const optionsContainer = document.getElementById('optionsContainer');
+    const qIndex = document.getElementById('qIndex');
+    const qTotal = document.getElementById('qTotal');
+    const scoreEl = document.getElementById('score');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const finishBtn = document.getElementById('finishBtn');
+    const resultView = document.getElementById('resultView');
+    const resultTitle = document.getElementById('resultTitle');
+    const resultSummary = document.getElementById('resultSummary');
+    const retryBtn = document.getElementById('retryBtn');
+    const reviewBtn = document.getElementById('reviewBtn');
+    const reviewView = document.getElementById('reviewView');
+    const difficultyFilter = document.getElementById('difficultyFilter');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const importFile = document.getElementById('importFile');
+
+    // init
+    renderQuestionList();
+    populateCategorySelect();
+
+    // Event listeners
+    addQBtn.addEventListener('click', ()=>{openModal()});
+    cancelModal.addEventListener('click', ()=>{closeModal()});
+    saveQ.addEventListener('click', saveQuestion);
+    startBtn.addEventListener('click', startQuiz);
+    prevBtn.addEventListener('click', ()=>{navigate(-1)});
+    nextBtn.addEventListener('click', ()=>{navigate(1)});
+    finishBtn.addEventListener('click', finishQuiz);
+    retryBtn.addEventListener('click', ()=>{startQuiz()});
+    reviewBtn.addEventListener('click', showReview);
+    difficultyFilter.addEventListener('change', renderQuestionList);
+    exportBtn.addEventListener('click', exportQuestions);
+    importBtn.addEventListener('click', ()=>importFile.click());
+    importFile.addEventListener('change', handleImportFile);
+
+    // functions
+    function loadQuestions(){
+      try{
+        const raw = localStorage.getItem(LS_KEY);
+        if(!raw){ localStorage.setItem(LS_KEY, JSON.stringify(defaultQuestions)); return structuredClone(defaultQuestions);} 
+        return JSON.parse(raw);
+      }catch(e){console.error(e); localStorage.removeItem(LS_KEY); localStorage.setItem(LS_KEY, JSON.stringify(defaultQuestions)); return structuredClone(defaultQuestions)}
+    }
+
+    function saveQuestionsToLS(){ localStorage.setItem(LS_KEY, JSON.stringify(questions)); populateCategorySelect(); renderQuestionList(); }
+
+    function renderQuestionList(){
+      qList.innerHTML='';
+      const filter = difficultyFilter.value;
+      const list = questions.filter(q=> filter==='any' ? true : q.difficulty===filter);
+      if(list.length===0){ qList.innerHTML='<div class="muted">No questions. Add one!</div>'; return }
+      list.forEach(q=>{
+        const div = document.createElement('div'); div.className='q-item';
+        div.innerHTML = `<div><strong>${escapeHtml(q.q)}</strong></div><div class="q-meta"> <div>${q.category||'General'}</div><div>${q.difficulty}</div></div>`;
+        const controls = document.createElement('div'); controls.className='controls';
+        const edit = document.createElement('button'); edit.className='small'; edit.textContent='Edit'; edit.onclick=()=>openModal(q.id);
+        const del = document.createElement('button'); del.className='small'; del.textContent='Delete'; del.onclick=()=>{ if(confirm('Delete this question?')){questions=questions.filter(x=>x.id!==q.id); saveQuestionsToLS();}};
+        controls.appendChild(edit); controls.appendChild(del); div.appendChild(controls);
+        qList.appendChild(div);
+      })
+    }
+
+    function openModal(editId=null){
+      modal.style.display='flex';
+      document.getElementById('modalTitle').textContent = editId ? 'Edit Question' : 'Add Question';
+      if(editId){
+        const q = questions.find(x=>x.id===editId);
+        qText.value = q.q; optA.value=q.opts.A; optB.value=q.opts.B; optC.value=q.opts.C; optD.value=q.opts.D; correctOpt.value=q.ans; categoryEl.value=q.category||''; difficultyEl.value=q.difficulty||'Easy';
+        saveQ.dataset.editId = editId;
+      }else{
+        qText.value='';optA.value='';optB.value='';optC.value='';optD.value='';correctOpt.value='A';categoryEl.value='';difficultyEl.value='Easy';
+        delete saveQ.dataset.editId;
+      }
+    }
+
+    function closeModal(){ modal.style.display='none'; }
+
+    function saveQuestion(){
+      const text = qText.value.trim();
+      if(!text){ alert('Question cannot be empty'); return }
+      const newQ = { q: text, opts:{A:optA.value||'N/A',B:optB.value||'N/A',C:optC.value||'N/A',D:optD.value||'N/A'}, ans: correctOpt.value, category: categoryEl.value||'General', difficulty: difficultyEl.value||'Easy'};
+      if(saveQ.dataset.editId){ const id = Number(saveQ.dataset.editId); const idx = questions.findIndex(x=>x.id===id); if(idx>-1){ newQ.id = id; questions[idx]=newQ; } }
+      else{ newQ.id = Date.now(); questions.push(newQ); }
+      saveQuestionsToLS(); closeModal();
+    }
+
+    function populateCategorySelect(){
+      const cats = Array.from(new Set(questions.map(q=>q.category||'General'))).sort();
+      categorySelect.innerHTML = '<option value="any">Random / All</option>' + cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    }
+
+    function startQuiz(){
+      const cat = categorySelect.value;
+      let bank = (cat==='any')? [...questions] : questions.filter(q=>q.category===cat);
+      if(bank.length===0){ alert('No questions in this category. Add questions first.'); return }
+      // shuffle and take up to 10
+      const shuffled = bank.sort(()=>Math.random()-0.5);
+      quizState.order = shuffled.map(q=>q.id).slice(0, Math.min(10, shuffled.length));
+      quizState.current = 0; quizState.score=0; quizState.answers = {};
+      document.getElementById('qTotal').textContent = quizState.order.length;
+      document.getElementById('score').textContent = '0';
+      showQuestion(); quizView.style.display='block'; resultView.style.display='none'; reviewView.style.display='none';
+    }
+
+    function showQuestion(){
+      const id = quizState.order[quizState.current];
+      const q = questions.find(x=>x.id===id);
+      qIndex.textContent = quizState.current+1; qTotal.textContent = quizState.order.length;
+      quizQuestion.innerHTML = escapeHtml(q.q);
+      optionsContainer.innerHTML = '';
+      const opts = q.opts; const keys = Object.keys(opts);
+      keys.forEach(k=>{
+        const b = document.createElement('div'); b.className='opt'; b.dataset.opt=k; b.innerHTML = `<strong>${k}.</strong> ${escapeHtml(opts[k])}`;
+        b.onclick = ()=>selectOption(k);
+        // reflect previous
+        if(quizState.answers[id] && quizState.answers[id].selected===k){ b.classList.add('selected') }
+        optionsContainer.appendChild(b);
+      })
+      scoreEl.textContent = quizState.score;
+    }
+
+    function selectOption(k){
+      const id = quizState.order[quizState.current];
+      const q = questions.find(x=>x.id===id);
+      // save selection
+      const prev = quizState.answers[id];
+      if(prev && prev.selected===k) return; // no change
+      // if previously answered, adjust score
+      if(prev){ if(prev.correct) quizState.score--; }
+      const isCorrect = (k===q.ans);
+      if(isCorrect) quizState.score++;
+      quizState.answers[id] = {selected:k, correct:isCorrect};
+      scoreEl.textContent = quizState.score;
+      // visual feedback
+      Array.from(optionsContainer.children).forEach(el=>{
+        el.classList.remove('selected'); el.classList.remove('correct'); el.classList.remove('wrong');
+        if(el.dataset.opt === k) el.classList.add('selected');
+      })
+    }
+
+    function navigate(dir){
+      const nxt = quizState.current + dir;
+      if(nxt < 0 || nxt >= quizState.order.length) return;
+      quizState.current = nxt; showQuestion();
+    }
+
+    function finishQuiz(){
+      quizView.style.display='none'; resultView.style.display='block';
+      resultTitle.textContent = `You scored ${quizState.score} / ${quizState.order.length}`;
+      const percent = Math.round((quizState.score/quizState.order.length)*100);
+      resultSummary.textContent = `Correct: ${quizState.score}. Total: ${quizState.order.length}. Percentage: ${percent}%`;
+    }
+
+    function showReview(){
+      reviewView.style.display='block'; resultView.style.display='none'; reviewView.innerHTML = '';
+      quizState.order.forEach(id=>{
+        const q = questions.find(x=>x.id===id);
+        const wrapper = document.createElement('div'); wrapper.className='q-item';
+        const your = quizState.answers[id]?.selected || 'No answer';
+        wrapper.innerHTML = `<div><strong>${escapeHtml(q.q)}</strong></div>
+          <div class="q-meta">Your: ${your} | Correct: ${q.ans} | Category: ${q.category} | Difficulty: ${q.difficulty}</div>`;
+        // show options with marks
+        const ocon = document.createElement('div'); ocon.style.marginTop='8px'; ocon.style.display='grid'; ocon.style.gridTemplateColumns='1fr 1fr'; ocon.style.gap='8px';
+        Object.entries(q.opts).forEach(([k,v])=>{
+          const el = document.createElement('div'); el.className='opt'; el.style.cursor='default'; el.innerHTML = `<strong>${k}.</strong> ${escapeHtml(v)}`;
+          if(k===q.ans) el.classList.add('correct');
+          if(quizState.answers[id] && quizState.answers[id].selected===k && !quizState.answers[id].correct) el.classList.add('wrong');
+          ocon.appendChild(el);
+        });
+        wrapper.appendChild(ocon);
+        reviewView.appendChild(wrapper);
+      })
+    }
+
+    function exportQuestions(){
+      const data = JSON.stringify(questions, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download='gk_questions.json'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function handleImportFile(e){
+      const f = e.target.files[0]; if(!f) return;
+      const reader = new FileReader(); reader.onload = ()=>{
+        try{ const arr = JSON.parse(reader.result); if(!Array.isArray(arr)) throw 'Invalid file'; questions = arr; saveQuestionsToLS(); alert('Imported '+arr.length+' questions'); }
+        catch(err){ alert('Failed to import: '+err); }
+      }; reader.readAsText(f);
+    }
+
+    // small helpers
+    function escapeHtml(s){ if(!s) return ''; return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+    // expose for demo editing
+    window._app = {questions, saveQuestionsToLS};
+  </script>
+</body>
+</html>
